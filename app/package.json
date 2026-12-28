@@ -8,7 +8,8 @@
     "dev:vite": "vite",
     "dev:electron": "electron .",
     "dev": "vite --port 5173",
-    "build": "vite build"
+    "build": "vite build",
+    "test": "node --test src/lyrics/lrc.test.js"
   },
   "dependencies": {
     "react": "^19.0.0",

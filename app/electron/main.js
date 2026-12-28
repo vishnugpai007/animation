@@ -2,12 +2,15 @@ const { app, BrowserWindow, Tray, Menu, screen, nativeImage } = require('electro
 const { spawn } = require('child_process');
 const path = require('path');
 const readline = require('readline');
+const { fetchLyrics } = require('./lyricsService');
 
 let overlayWindow = null;
 let tray = null;
 let helperProcess = null;
 let isQuitting = false;
 let restartTimer = null;
+let currentTrackKey = '';
+let lyricsRequestId = 0;
 
 function createTrayIcon() {
   // Simple 16x16 white rounded dot icon as a base64 PNG so no external file is needed yet.
@@ -123,6 +126,7 @@ function startHelper() {
       if (overlayWindow && !overlayWindow.isDestroyed()) {
         overlayWindow.webContents.send('media:state', data);
       }
+      handleTrackChange(data);
     } catch {
       // Ignore non-JSON startup lines from dotnet run.
     }
@@ -138,6 +142,38 @@ function startHelper() {
       restartTimer = setTimeout(startHelper, 2000);
     }
   });
+}
+
+function sendLyricsState(payload) {
+  if (overlayWindow && !overlayWindow.isDestroyed()) {
+    overlayWindow.webContents.send('lyrics:state', payload);
+  }
+}
+
+async function handleTrackChange(media) {
+  if (!media || media.status === 'idle' || !media.title) {
+    if (currentTrackKey !== '') {
+      currentTrackKey = '';
+      lyricsRequestId += 1;
+      sendLyricsState({ status: 'idle' });
+    }
+    return;
+  }
+
+  const key = `${media.artist || ''}|${media.title || ''}|${media.album || ''}`;
+  if (key === currentTrackKey) return;
+
+  currentTrackKey = key;
+  const reqId = ++lyricsRequestId;
+  sendLyricsState({ status: 'loading', trackKey: key });
+
+  const cacheDir = path.join(app.getPath('userData'), 'lyrics-cache');
+  const result = await fetchLyrics(cacheDir, media);
+
+  // Ignore late responses for a previous song.
+  if (reqId !== lyricsRequestId) return;
+
+  sendLyricsState({ ...result, trackKey: key });
 }
 
 function stopHelper() {
