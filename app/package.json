@@ -9,6 +9,8 @@
     "dev:electron": "electron .",
     "dev": "vite --port 5173",
     "build": "vite build",
+    "build:helper": "dotnet publish ../helper/LyricsHelper.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -o ../helper/publish",
+    "dist": "npm run build:helper && npm run build && electron-builder --win",
     "test": "node --test src/lyrics/lrc.test.js"
   },
   "dependencies": {
@@ -18,6 +20,28 @@
   "devDependencies": {
     "@vitejs/plugin-react": "^4.3.4",
     "electron": "^35.0.0",
+    "electron-builder": "^25.1.8",
     "vite": "^6.0.0"
+  },
+  "build": {
+    "appId": "com.lyricsoverlay.app",
+    "productName": "Lyrics Overlay",
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "dist/**/*",
+      "electron/**/*",
+      "package.json"
+    ],
+    "extraResources": [
+      {
+        "from": "../helper/publish",
+        "to": "helper"
+      }
+    ],
+    "win": {
+      "target": "nsis"
+    }
   }
 }

@@ -179,6 +179,12 @@ function registerIpc() {
 }
 
 function getHelperCommand() {
+  if (app.isPackaged) {
+    return {
+      cmd: path.join(process.resourcesPath, 'helper', 'LyricsHelper.exe'),
+      args: []
+    };
+  }
   const projectPath = path.join(__dirname, '..', '..', 'helper', 'LyricsHelper.csproj');
   return {
     cmd: 'dotnet',
