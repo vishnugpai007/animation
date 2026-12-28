@@ -12,19 +12,50 @@ body,
 }
 
 .overlay {
+  --lyric-color: #ffffff;
+  --lyric-size: 26px;
   display: flex;
-  flex-direction: column;
   align-items: center;
   justify-content: center;
   height: 100%;
   padding: 12px 24px;
   text-align: center;
-  color: #ffffff;
+  color: var(--lyric-color);
+  box-sizing: border-box;
+}
+
+.lyric-inner {
+  max-width: 100%;
+  padding: 8px 20px;
+}
+
+.style-minimal .lyric-inner {
   text-shadow: 0 2px 10px rgba(0, 0, 0, 0.75);
 }
 
+.style-pill .lyric-inner {
+  background: rgba(15, 18, 25, 0.72);
+  backdrop-filter: blur(12px);
+  border-radius: 18px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  padding: 10px 26px;
+}
+
+.style-glow .lyric-line.current,
+.style-glow .track-title {
+  text-shadow:
+    0 0 12px var(--lyric-color),
+    0 2px 10px rgba(0, 0, 0, 0.8);
+}
+
+.style-glow .lyric-line.prev,
+.style-glow .lyric-line.next,
+.style-glow .track-artist {
+  text-shadow: 0 2px 8px rgba(0, 0, 0, 0.75);
+}
+
 .track-title {
-  font-size: 26px;
+  font-size: var(--lyric-size);
   font-weight: 700;
   letter-spacing: -0.01em;
   max-width: 100%;
@@ -35,7 +66,7 @@ body,
 
 .track-artist {
   margin-top: 4px;
-  font-size: 16px;
+  font-size: calc(var(--lyric-size) * 0.62);
   font-weight: 500;
   opacity: 0.85;
   max-width: 100%;
@@ -54,16 +85,59 @@ body,
 
 .lyric-line.prev,
 .lyric-line.next {
-  font-size: 17px;
+  font-size: calc(var(--lyric-size) * 0.66);
   font-weight: 500;
   opacity: 0.55;
   transform: scale(0.96);
 }
 
 .lyric-line.current {
-  font-size: 26px;
+  font-size: var(--lyric-size);
   font-weight: 700;
   opacity: 1;
   transform: scale(1);
   margin: 2px 0;
+}
+
+/* Settings window */
+.settings-page {
+  background: #14171f;
+  color: #f2f4f8;
+  height: 100%;
+  padding: 20px 24px;
+  box-sizing: border-box;
+  overflow-y: auto;
+}
+
+.settings-page h1 {
+  font-size: 18px;
+  margin: 0 0 18px;
+  font-weight: 600;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 16px;
+  font-size: 13px;
+  color: #c5ccd8;
+}
+
+.field select,
+.field input[type='number'] {
+  background: #1f2430;
+  color: #f2f4f8;
+  border: 1px solid #32394a;
+  border-radius: 6px;
+  padding: 8px 10px;
+  font-size: 13px;
+}
+
+.field input[type='color'] {
+  width: 64px;
+  height: 32px;
+  border: none;
+  background: transparent;
+  cursor: pointer;
 }

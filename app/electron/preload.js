@@ -10,5 +10,13 @@ contextBridge.exposeInMainWorld('lyricsAPI', {
     const listener = (_event, state) => callback(state);
     ipcRenderer.on('lyrics:state', listener);
     return () => ipcRenderer.removeListener('lyrics:state', listener);
-  }
+  },
+  onSettingsChanged: (callback) => {
+    const listener = (_event, next) => callback(next);
+    ipcRenderer.on('settings:changed', listener);
+    return () => ipcRenderer.removeListener('settings:changed', listener);
+  },
+  getSettings: () => ipcRenderer.invoke('settings:get'),
+  saveSettings: (partial) => ipcRenderer.invoke('settings:save', partial),
+  getDisplays: () => ipcRenderer.invoke('displays:get')
 });

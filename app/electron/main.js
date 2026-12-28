@@ -1,35 +1,64 @@
-const { app, BrowserWindow, Tray, Menu, screen, nativeImage } = require('electron');
+const { app, BrowserWindow, Tray, Menu, screen, nativeImage, ipcMain } = require('electron');
 const { spawn } = require('child_process');
 const path = require('path');
 const readline = require('readline');
 const { fetchLyrics } = require('./lyricsService');
+const { loadSettings, saveSettings } = require('./settingsStore');
 
 let overlayWindow = null;
+let settingsWindow = null;
 let tray = null;
 let helperProcess = null;
 let isQuitting = false;
 let restartTimer = null;
 let currentTrackKey = '';
 let lyricsRequestId = 0;
+let settings = null;
 
 function createTrayIcon() {
-  // Simple 16x16 white rounded dot icon as a base64 PNG so no external file is needed yet.
   const pngBase64 =
     'iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAAWElEQVQ4T2NkoBAwUqifYdQAhtEwCkbBKBgFo2DQAAMDA8M/BgYGhn900v8/DAwMjAz/GBgYGJBE/zMwMDAw0En/fwYGBgYGOrkA0QA08wYGBgYGOhkAAI+6Fw2f7W8TAAAAAElFTkSuQmCC';
   return nativeImage.createFromDataURL(`data:image/png;base64,${pngBase64}`);
 }
 
-function createOverlayWindow() {
-  const display = screen.getPrimaryDisplay();
+function getTargetDisplay() {
+  const displays = screen.getAllDisplays();
+  if (settings && settings.displayId != null) {
+    const match = displays.find((d) => d.id === settings.displayId);
+    if (match) return match;
+  }
+  return screen.getPrimaryDisplay();
+}
+
+function positionOverlay() {
+  if (!overlayWindow || overlayWindow.isDestroyed()) return;
+  const display = getTargetDisplay();
   const { x, y, width, height } = display.workArea;
   const winWidth = Math.min(820, width - 40);
-  const winHeight = 140;
-
-  overlayWindow = new BrowserWindow({
-    width: winWidth,
-    height: winHeight,
+  const winHeight = 148;
+  overlayWindow.setBounds({
     x: Math.round(x + (width - winWidth) / 2),
     y: Math.round(y + height - winHeight - 24),
+    width: winWidth,
+    height: winHeight
+  });
+}
+
+function loadAppPage(win, hash = '') {
+  const devUrl = process.env.VITE_DEV_SERVER_URL;
+  if (devUrl) {
+    win.loadURL(`${devUrl}${hash}`);
+  } else {
+    win.loadFile(path.join(__dirname, '..', 'dist', 'index.html'), {
+      hash: hash ? hash.replace(/^#/, '') : undefined
+    });
+  }
+}
+
+function createOverlayWindow() {
+  overlayWindow = new BrowserWindow({
+    width: 820,
+    height: 148,
     frame: false,
     transparent: true,
     alwaysOnTop: true,
@@ -45,18 +74,45 @@ function createOverlayWindow() {
     }
   });
 
+  positionOverlay();
   overlayWindow.setIgnoreMouseEvents(true);
   overlayWindow.setAlwaysOnTop(true, 'screen-saver');
+  loadAppPage(overlayWindow);
 
-  const devUrl = process.env.VITE_DEV_SERVER_URL;
-  if (devUrl) {
-    overlayWindow.loadURL(devUrl);
-  } else {
-    overlayWindow.loadFile(path.join(__dirname, '..', 'dist', 'index.html'));
-  }
+  overlayWindow.webContents.on('did-finish-load', () => {
+    overlayWindow.webContents.send('settings:changed', settings);
+  });
 
   overlayWindow.on('closed', () => {
     overlayWindow = null;
+  });
+}
+
+function openSettingsWindow() {
+  if (settingsWindow && !settingsWindow.isDestroyed()) {
+    settingsWindow.focus();
+    return;
+  }
+
+  settingsWindow = new BrowserWindow({
+    width: 380,
+    height: 440,
+    title: 'Lyrics Overlay Settings',
+    resizable: false,
+    minimizable: false,
+    maximizable: false,
+    webPreferences: {
+      preload: path.join(__dirname, 'preload.js'),
+      contextIsolation: true,
+      nodeIntegration: false
+    }
+  });
+
+  settingsWindow.setMenuBarVisibility(false);
+  loadAppPage(settingsWindow, '#settings');
+
+  settingsWindow.on('closed', () => {
+    settingsWindow = null;
   });
 }
 
@@ -85,7 +141,7 @@ function updateTrayMenu() {
     },
     {
       label: 'Settings',
-      enabled: false
+      click: openSettingsWindow
     },
     { type: 'separator' },
     {
@@ -98,6 +154,28 @@ function updateTrayMenu() {
   ]);
 
   tray.setContextMenu(menu);
+}
+
+function registerIpc() {
+  ipcMain.handle('settings:get', () => settings);
+
+  ipcMain.handle('settings:save', (_event, partial) => {
+    settings = saveSettings(app.getPath('userData'), partial);
+    positionOverlay();
+    if (overlayWindow && !overlayWindow.isDestroyed()) {
+      overlayWindow.webContents.send('settings:changed', settings);
+    }
+    return settings;
+  });
+
+  ipcMain.handle('displays:get', () =>
+    screen.getAllDisplays().map((d, index) => ({
+      id: d.id,
+      label: `Display ${index + 1} (${d.bounds.width}×${d.bounds.height})${
+        d.id === screen.getPrimaryDisplay().id ? ' — Primary' : ''
+      }`
+    }))
+  );
 }
 
 function getHelperCommand() {
@@ -170,9 +248,7 @@ async function handleTrackChange(media) {
   const cacheDir = path.join(app.getPath('userData'), 'lyrics-cache');
   const result = await fetchLyrics(cacheDir, media);
 
-  // Ignore late responses for a previous song.
   if (reqId !== lyricsRequestId) return;
-
   sendLyricsState({ ...result, trackKey: key });
 }
 
@@ -188,6 +264,8 @@ function stopHelper() {
 }
 
 app.whenReady().then(() => {
+  settings = loadSettings(app.getPath('userData'));
+  registerIpc();
   createOverlayWindow();
   createTray();
   startHelper();
